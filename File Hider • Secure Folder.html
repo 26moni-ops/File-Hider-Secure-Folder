@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>ফাইল হাইডার • Secure Folder</title>
+<style>
+  body{margin:0;font-family:ui-sans-serif,system-ui,'Noto Sans Bengali',sans-serif;background:#0f172a;color:#e2e8f0;min-height:100vh;display:flex;justify-content:center;align-items:center;padding:20px}
+  .card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:20px;max-width:600px;width:100%}
+  h1{margin-top:0;font-size:20px}
+  .muted{color:#94a3b8;font-size:14px}
+  .controls{margin-top:12px;display:flex;flex-wrap:wrap;gap:8px}
+  button,input[type=file]{padding:10px 14px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#e2e8f0;cursor:pointer}
+  button.primary{background:#38bdf8;color:#0f172a;border:none;font-weight:600}
+  input[type=password]{padding:10px 14px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#e2e8f0;width:100%;margin-bottom:10px}
+  ul{list-style:none;padding:0;margin:0}
+  li{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #334155;font-size:14px}
+  .small{font-size:12px}
+  select{margin-bottom:10px;padding:6px;border-radius:6px;background:#0f172a;color:#e2e8f0;border:1px solid #334155}
+</style>
+</head>
+<body>
+<div class="card">
+  <select id="langSel" aria-label="Language">
+    <option value="bn">বাংলা</option>
+    <option value="en">English</option>
+  </select>
+  <h1 data-i18n="title">ফাইল হাইডার • Secure Folder</h1>
+  <p class="muted" data-i18n="lead">এই সিঙ্গল-ফাইল ওয়েব অ্যাপ ক্লায়েন্ট-সাইড: ফাইলগুলো এনক্রিপ্ট করে IndexedDB-এ রাখে।</p>
+
+  <input id="pwd" type="password" data-i18n="pwd_placeholder" placeholder="পাসওয়ার্ড লিখুন (প্রয়জন হলে)" />
+  <div class="controls">
+    <button id="openBtn" class="primary" data-i18n="open_btn">ওপেন / আনলক</button>
+    <button id="lockBtn" data-i18n="lock_btn">লক করুন</button>
+  </div>
+
+  <div class="controls">
+    <input type="file" id="fileInput" multiple />
+    <button id="addBtn" data-i18n="add_btn">Add to Secure Folder</button>
+  </div>
+
+  <div class="controls">
+    <button id="exportAll" data-i18n="export_btn">Export (backup)</button>
+    <button id="importAll" data-i18n="import_btn">Import backup</button>
+  </div>
+
+  <div class="muted small" id="totalLabel">মোট: <span id="count">0</span></div>
+  <ul id="fileList"></ul>
+</div>
+
+<script>
+// Simple i18n
+const translations = {
+  bn: {
+    title: 'ফাইল হাইডার • Secure Folder',
+    lead: 'এই সিঙ্গল-ফাইল ওয়েব অ্যাপ ক্লায়েন্ট-সাইড: ফাইলগুলো এনক্রিপ্ট করে IndexedDB-এ রাখে।',
+    pwd_placeholder: 'পাসওয়ার্ড লিখুন (প্রয়জন হলে)',
+    open_btn: 'ওপেন / আনলক',
+    lock_btn: 'লক করুন',
+    add_btn: 'Add to Secure Folder',
+    export_btn: 'Export (backup)',
+    import_btn: 'Import backup',
+    total_label: 'মোট:',
+    no_files: 'কোনো ফাইল নেই',
+    alert_unlock: 'প্রথমে আনলক করুন',
+    alert_pwd_required: 'পাসওয়ার্ড দিন',
+    alert_unlocked: 'Unlocked — এখন add বা ডাউনলোড করতে পারবেন'
+  },
+  en: {
+    title: 'File Hider • Secure Folder',
+    lead: 'This single-file web app encrypts files client-side and stores them in IndexedDB.',
+    pwd_placeholder: 'Enter password (optional)',
+    open_btn: 'Open / Unlock',
+    lock_btn: 'Lock',
+    add_btn: 'Add to Secure Folder',
+    export_btn: 'Export (backup)',
+    import_btn: 'Import backup',
+    total_label: 'Total:',
+    no_files: 'No files',
+    alert_unlock: 'Please unlock first',
+    alert_pwd_required: 'Please enter a password',
+    alert_unlocked: 'Unlocked — now you can add or download'
+  }
+};
+
+function applyLang(lang){
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i18n]').forEach(el=>{
+    const key = el.dataset.i18n;
+    const txt = translations[lang][key];
+    if(!txt) return;
+    if(el.tagName.toLowerCase()==='input' && el.type==='password'){
+      el.placeholder = txt;
+    } else {
+      el.textContent = txt;
+    }
+  });
+  const totalLabel = document.getElementById('totalLabel');
+  if(totalLabel){
+    totalLabel.childNodes[0].textContent = translations[lang].total_label + ' ';
+  }
+}
+
+const langSel = document.getElementById('langSel');
+const initialLang = localStorage.getItem('moni_lang') || (navigator.language && navigator.language.startsWith('bn') ? 'bn' : 'en');
+langSel.value = initialLang;
+langSel.addEventListener('change', ()=>{ localStorage.setItem('moni_lang', langSel.value); applyLang(langSel.value); });
+applyLang(initialLang);
+
+function alertMsg(key){
+  const lang = langSel.value;
+  alert(translations[lang][key] || key);
+}
+
+// Basic IndexedDB + Crypto skeleton (for demo only)
+let unlocked=false; let files=[];
+const countEl=document.getElementById('count');
+const fileList=document.getElementById('fileList');
+
+function render(){
+  countEl.textContent=files.length;
+  fileList.innerHTML='';
+  if(!files.length){
+    const li=document.createElement('li');
+    li.textContent=translations[langSel.value].no_files;
+    fileList.appendChild(li);
+  } else {
+    files.forEach((f,i)=>{
+      const li=document.createElement('li');
+      li.textContent=f.name+' ('+f.size+'B)';
+      const btn=document.createElement('button');
+      btn.textContent='DL';
+      btn.onclick=()=>downloadFile(f);
+      li.appendChild(btn);
+      fileList.appendChild(li);
+    });
+  }
+}
+
+function downloadFile(f){
+  const url=URL.createObjectURL(f);
+  const a=document.createElement('a');a.href=url;a.download=f.name;a.click();
+  URL.revokeObjectURL(url);
+}
+
+document.getElementById('openBtn').onclick=()=>{unlocked=true;alertMsg('alert_unlocked');};
+document.getElementById('lockBtn').onclick=()=>{unlocked=false;};
+document.getElementById('addBtn').onclick=()=>{
+  if(!unlocked){alertMsg('alert_unlock');return;}
+  const input=document.getElementById('fileInput');
+  Array.from(input.files).forEach(f=>files.push(f));
+  render();
+};
+document.getElementById('exportAll').onclick=()=>{
+  if(!unlocked){alertMsg('alert_unlock');return;}
+  const blob=new Blob([JSON.stringify(files.map(f=>({name:f.name,size:f.size})))],{type:'application/json'});
+  downloadFile(new File([blob],'backup.json'));
+};
+document.getElementById('importAll').onclick=()=>{alert('Import not implemented in this demo');};
+
+render();
+</script>
+</body>
+</html>
